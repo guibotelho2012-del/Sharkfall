@@ -221,6 +221,17 @@ canvas#mini.map{border:2px solid #8fd8ffaa!important;border-radius:12px!importan
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#667;margin-right:4px}.dot.on{background:#3ee07a}
 #online .grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}#online .grid div{background:#ffffff12;border-radius:10px;padding:6px 2px;text-align:center}#online .grid b{display:block;font-size:20px;color:#ffd23a}#online .grid span{font-size:11px}
 #online .code{text-align:center;font-size:14px}#online .code b{display:block;font:900 34px system-ui;letter-spacing:8px;color:#ffd23a;-webkit-user-select:text;user-select:text}
+#admbtn,#admp,#admud{position:fixed;z-index:9;touch-action:none;font-family:var(--font);color:#fff}
+#admbtn[hidden],#admp[hidden],#admud[hidden]{display:none!important}
+#admbtn{left:calc(8px + env(safe-area-inset-left));top:calc(144px + env(safe-area-inset-top));height:34px;padding:0 12px;border-radius:9px;border:2px solid #fff;font:italic 900 14px var(--font);background:linear-gradient(90deg,#ff3b5c,#ffb000,#19c4ff,#b35cff)}
+#admp{left:50%;top:50%;transform:translate(-50%,-50%);width:300px;max-height:92%;box-sizing:border-box;background:#0d1430f2;border:2px solid #8fd8ff;border-radius:14px;padding:10px;text-align:center}
+#admp button{display:block;width:100%;height:36px;margin:6px 0;border-radius:8px;border:1px solid #fff5;color:#fff;font:italic 800 15px var(--font);background:#2b7fd6;text-shadow:0 1px 3px #000}
+#admsky{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}#admp #admsky button{margin:0;font-size:12px;height:32px}
+#admp #admkill{background:#c4261f}
+#admud{left:calc(72px + env(safe-area-inset-left));top:calc(139px + env(safe-area-inset-top));display:flex;gap:8px}
+#admud button{width:46px;height:46px;border-radius:50%;border:2px solid #fff8;background:#0d1430b0;color:#fff;font-size:20px}
+.admname{color:#3dff6a!important;-webkit-text-fill-color:#3dff6a}
+.hosttag{display:inline-block;font:italic 900 11px system-ui;padding:1px 6px;border-radius:5px;color:#fff;-webkit-text-fill-color:#fff;text-shadow:0 1px 2px #000;vertical-align:middle;background:linear-gradient(90deg,#ff3b5c,#ffb000,#2bd66a,#19c4ff,#b35cff)}
 </style>
 <div id="info" hidden><span id="state">Carregando…</span></div>
 <div id="cross"></div>
@@ -252,6 +263,9 @@ canvas#mini.map{border:2px solid #8fd8ffaa!important;border-radius:12px!importan
 <p id="prog" hidden></p>
 </div>
 <div id="online" hidden><button id="onclose">✕</button><div id="onbody"></div></div>
+<button id="admbtn" hidden>ADM</button>
+<div id="admp" hidden><b>Painel ADM</b><button id="admfly">Voar</button><span>Cor do céu</span><div id="admsky"></div><button id="admkill">Matar todo mundo</button></div>
+<div id="admud" hidden><button id="admup">▲</button><button id="admdn">▼</button></div>
 <div id="stats" hidden><h2>Estatísticas</h2><div id="sgrid"></div><button id="sclose">Voltar</button></div>
 <div id="wardrobe" hidden><h2>Roupa</h2><button id="w_short">Bermuda</button><button id="w_pants">Calça</button><button id="wclose">Pronto</button></div>
 <button id="pickup" hidden>Pegar</button>
@@ -292,13 +306,13 @@ const toon=o=>new THREE.MeshToonMaterial({gradientMap:GRAD,...o});
 const inkMat=new THREE.MeshBasicMaterial({color:0x0b1026,side:THREE.BackSide});
 inkMat.onBeforeCompile=sh=>{sh.vertexShader=sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ntransformed+=normalize(normal)*.011;')};
 // céu em degradê com sol
-const skyU={storm:{value:0}};
+const skyU={storm:{value:0},tint:{value:new THREE.Vector3()},tk:{value:0}};
 const sky=new THREE.Mesh(new THREE.SphereGeometry(100,24,16),new THREE.ShaderMaterial({side:THREE.BackSide,depthWrite:false,depthTest:false,uniforms:skyU,
   vertexShader:'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*viewMatrix*modelMatrix*vec4(position,1.);}',
-  fragmentShader:`uniform float storm;varying vec3 d;void main(){vec3 n=normalize(d);float y=max(n.y,0.);
+  fragmentShader:`uniform float storm;uniform float tk;uniform vec3 tint;varying vec3 d;void main(){vec3 n=normalize(d);float y=max(n.y,0.);
   vec3 c=mix(vec3(.62,.83,.94),vec3(.30,.66,.98),smoothstep(0.,.25,y));c=mix(c,vec3(.13,.36,.85),smoothstep(.25,.85,y));
   float s=dot(n,normalize(vec3(.4,.75,.3)));c+=vec3(1.,.82,.45)*pow(max(s,0.),60.)*.6+vec3(1.,.96,.8)*smoothstep(.9975,.9985,s);
-  c=mix(c,vec3(.42,.29,.62)*(1.-y*.4),storm);gl_FragColor=vec4(c,1.);}`}));
+  c=mix(c,tint*(1.15-y*.55),tk);c=mix(c,vec3(.42,.29,.62)*(1.-y*.4),storm);gl_FragColor=vec4(c,1.);}`}));
 sky.renderOrder=-10;sky.frustumCulled=false;scene.add(sky);
 scene.background=new THREE.Color(0x9fd3f0);
 const camera=new THREE.PerspectiveCamera(60,1,.1,200);
@@ -899,6 +913,13 @@ function step(dt){
   slideCool-=dt;landT-=dt;
   if(!br.on){vel.x=vel.z=0;wantJump=wantSlide=false;return 0}
   if(br.over){vel.x=vel.z=0;wantJump=wantSlide=false;return 0}
+  if(br.fly){ // voo do ADM: atravessa paredes, sobe e desce pelos botões
+    const k=mag<.1?0:34/mag;vel.x=mx*k;vel.z=mz*k;vel.y=(br.up-br.dn)*22;wantJump=wantSlide=false;slideT=0;height=STAND;
+    pos.x=Math.max(-1480,Math.min(1480,pos.x+vel.x*dt));pos.z=Math.max(-1480,Math.min(1480,pos.z+vel.z*dt));
+    pos.y=Math.max(env.ground(pos.x,pos.z,pos.y+2),Math.min(450,pos.y+vel.y*dt));ground=false;
+    if(mag>.1)facing=Math.atan2(mx,mz);
+    return mag;
+  }
   if(br.on&&brAir(dt,mx,mz,mag))return mag;
   if(climb){climbStep(dt);wantJump=wantSlide=false;return 0}
   if(wantJump&&tryVault()){wantJump=false;return 0}
@@ -2231,14 +2252,35 @@ function brZone(dt){
   }
   br.wall.position.set(z.x,200,z.z);br.stormU.t.value+=dt;br.stormU.base.value+=(pos.y-br.stormU.base.value)*Math.min(1,dt*3);br.stormU.len.value=Math.round(z.r*6.28/22);br.wall.scale.set(Math.max(.1,z.r),1,Math.max(.1,z.r));
   const out=br.phase==='play'&&Math.hypot(pos.x-z.x,pos.z-z.z)>z.r;
-  const tone=out?0x6a4a9a:0x9fd3f0;if(br.tone!==tone){br.tone=tone;scene.background=new THREE.Color(tone);scene.fog=new THREE.Fog(tone,out?60:280*Q.dist,out?600:1100*Q.dist)}
+  const tone=out?0x6a4a9a:(br.skyTone||0x9fd3f0);if(br.tone!==tone){br.tone=tone;scene.background=new THREE.Color(tone);scene.fog=new THREE.Fog(tone,out?60:280*Q.dist,out?600:1100*Q.dist)}
   $('storm').style.display=out?'block':'none';skyU.storm.value=out?1:0;
   if(out){br.stormT=(br.stormT||0)+dt;if(br.stormT>=1){br.stormT=0;brHurt(STAGES[Math.min(br.stage,4)][3])}}
   const left=s?(br.zt<s[0]?s[0]-br.zt:s[0]+s[1]-br.zt):0,txt=Math.floor(left/60)+':'+String(Math.floor(left%60)).padStart(2,'0');
   $('zone').textContent=out?'⚠ Fora da zona!':!s?'Zona final':br.zt<s[0]?'Tempestade em '+txt:'Fechando '+txt;
 }
 // ---- partida ----
+const SKIES=[['Normal',0],['Roxo',0x8a3df0],['Vermelho',0xe5342b],['Verde',0x1fbf6a],['Rosa',0xff6fb5],['Noite',0x0b1338],['Laranja',0xff8a1f]];
+function brSky(i){
+  if(!SKIES[i]||br.skyI===i)return;br.skyI=i;const h=SKIES[i][1];br.skyTone=h;skyU.tk.value=h?.92:0;
+  skyU.tint.value.set((h>>16&255)/255,(h>>8&255)/255,(h&255)/255);
+  br.tone=h||0x9fd3f0;scene.background=new THREE.Color(br.tone);if(scene.fog)scene.fog.color=new THREE.Color(br.tone);
+}
+function admFly(on){
+  br.fly=on;br.up=br.dn=0;vel.set(0,0,0);
+  if(on){br.phase='play';pos.y+=1.5}
+  else if(br.map&&pos.y-br.map.height(pos.x,pos.z)>25){br.phase='glide';br.airT=1;br.openT=1;vel.set(0,-6,0)}
+  $('admfly').textContent=on?'Parar de voar':'Voar';$('admud').hidden=!on;
+}
+function admReset(){br.fly=false;br.up=br.dn=0;br.skyI=0;br.skyTone=0;skyU.tk.value=0;$('admfly').textContent='Voar';$('admud').hidden=$('admp').hidden=true}
+$('admsky').innerHTML=SKIES.map(([n,h],i)=>'<button data-i="'+i+'" style="background:'+(h?'#'+h.toString(16).padStart(6,'0'):'#6fb8ee')+'">'+n+'</button>').join('');
+const tap=(id,fn)=>$(id).addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();fn(e)});
+tap('admbtn',()=>{$('admp').hidden=!$('admp').hidden});
+tap('admfly',()=>{admFly(!br.fly);$('admp').hidden=true});
+tap('admkill',()=>{$('admp').hidden=true;NET.admKill()});
+tap('admsky',e=>{const b=e.target.closest('button');if(b)NET.admSky(+b.dataset.i)});
+for(const [id,k] of[['admup','up'],['admdn','dn']]){tap(id,()=>br[k]=1);for(const ev of['pointerup','pointercancel','pointerleave'])$(id).addEventListener(ev,()=>br[k]=0)}
 function brStart(){
+  admReset();
   if(!br.map)brBuild();
   br.on=true;sky.visible=true;br.idle=0;br.heads=0;br.done=[];br.total=0;br.seenHot=false;clearTimeout(br.endTimer);ads=false;br.tone=0x9fd3f0;br.over=false;br.phase='ship';br.t=0;br.hp=100;br.sh=0;br.kills=0;br.stage=0;br.zt=0;br.fight=20;br.stormT=0;br.full=false;br.shipT=0;
   br.zone={x:0,z:0,r:2200,next:null};br.nearWin=null;br.pad=false;skyU.storm.value=0;for(const w of br.walls||[])br.group.remove(w.g);br.walls=[];br.ice=3;br.iceCool=0;reload=0;aimT=0;atkHeld=false;camera.near=.3;br.gun=null;br.mag=0;br.reserve=0;br.kits=0;br.heal=0;br.near=null;item='pick';brHudItem();
@@ -2301,6 +2343,7 @@ $('rbtn').onclick=()=>{$('lobby').hidden=true;$('wardrobe').hidden=false;setOutf
 $('wclose').onclick=()=>{$('wardrobe').hidden=true;$('lobby').hidden=false};
 $('w_short').onclick=()=>setOutfit(false);$('w_pants').onclick=()=>setOutfit(true);
 function brLobby(){
+  admReset();$('admbtn').hidden=true;
   sky.visible=false;$('wardrobe').hidden=true;
   podium.visible=true;podium.scale.set(.72,1,.72);podium.material.color.set?.(0x0d1430);
   clearTimeout(br.endTimer);setAds(false);$('booyah').hidden=true;$('ready').hidden=true;$('missions').hidden=true;$('scope').style.display='none';camera.fov=60;
@@ -2460,6 +2503,7 @@ function brUpdate(dt){
   brWalls(dt);brBots(dt);NET.frame(dt);
   for(const q of br.ship.userData.props)q.rotation.z+=dt*30;
   br.chute.visible=br.phase==='glide';
+  {const no=!NET.adm()||br.over;$('admbtn').hidden=no;if(no&&(br.fly||!$('admp').hidden))admReset()}
   {const air=br.phase!=='play';$('btns').classList.toggle('air',air);$('slots').classList.toggle('air',air)}
   if(br.chute.visible){br.openT+=dt;const f=Math.min(1,br.openT/.6),k=f<1?f*(1.7-.7*f):1;br.chute.position.copy(pos);br.chute.rotation.set(0,facing,Math.sin(br.t*1.6)*.05);br.chute.scale.set(.15+.85*k,.6+.4*f,.4+.6*f)}
   brLootUpdate(dt);brWindows(dt);brAnimate(dt);
@@ -2563,6 +2607,8 @@ const NET=(()=>{
   const PIC='data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="#163a6b"/><path d="M5 24c8-1 12-8 15-18 0 8 2 14 7 18z" fill="#fff"/><path d="M3 27q4-3 7 0t7 0 7 0 6 0" fill="none" stroke="#4fdcff" stroke-width="2"/></svg>');
   const pic=a=>'<img class="pf" alt="" src="'+(/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(a||'')?a:PIC)+'">';
 
+  const nameHTML=p=>p.adm?'<span class="admname">'+esc(p.name)+'</span> <em class="hosttag">HOST</em>':esc(p.name);
+  const lobbyName=p=>{$('card_name').innerHTML=$('tag_name').innerHTML=p?nameHTML(p):'Jogador'};
   function friendly(e){
     const t=String(e?.message||e);
     if(/Invalid login credentials/i.test(t))return 'E-mail ou senha errados';
@@ -2611,14 +2657,14 @@ const NET=(()=>{
   async function beat(){
     if(!me)return;
     social=await rpc('sf_heartbeat');badge();
-    $('card_name').textContent=me.name;$('tag_name').textContent=me.name;
+    lobbyName(me);
   }
   const badge=()=>{const n=me?social.requests.length+social.invites.length:0;$('onbadge').textContent=n;$('onbadge').hidden=!n};
 
   // ---------- telas ----------
   const field=(id,label,type,extra='')=>'<label>'+label+'<input id="'+id+'" type="'+type+'" '+extra+'></label>';
   const btn=(act,text,cls='',arg='')=>'<button class="'+cls+'" data-act="'+act+'" data-arg="'+esc(arg)+'">'+text+'</button>';
-  const person=(p,extra)=>'<div class="row">'+pic(p.avatar)+'<div class="who"><b>'+esc(p.name)+'</b><small><i class="dot'+(p.online?' on':'')+'"></i>'+(p.online?'online':'offline')+' · nível '+(+p.level)+' · ID '+esc(p.id)+'</small></div>'+extra+'</div>';
+  const person=(p,extra)=>'<div class="row">'+pic(p.avatar)+'<div class="who"><b>'+nameHTML(p)+'</b><small><i class="dot'+(p.online?' on':'')+'"></i>'+(p.online?'online':'offline')+' · nível '+(+p.level)+' · ID '+esc(p.id)+'</small></div>'+extra+'</div>';
   function body(){
     if(view==='setup')return '<h2>Ligar o servidor</h2><p>O online usa o seu projeto Supabase. Cole a URL e a chave <b>pública</b> (publishable ou anon). Nunca cole a chave secreta.</p>'+field('s_url','URL do projeto','url','placeholder="https://xxxx.supabase.co"')+field('s_key','Chave pública','text')+btn('setup','Salvar','main');
     if(view==='login')return '<h2>Entrar</h2>'+field('a_mail','E-mail','email','autocomplete="email"')+field('a_pass','Senha','password','autocomplete="current-password"')+btn('login','Entrar','main')+'<div class="line">'+btn('go','Criar conta','','signup')+btn('go','Esqueci a senha','','recover')+(ONLINE_CONFIG.url?'':btn('go','Trocar servidor','','setup'))+'</div>';
@@ -2629,7 +2675,7 @@ const NET=(()=>{
     const n=social.requests.length+social.invites.length;
     let h='<div class="tabs">'+[['perfil','Perfil'],['amigos','Amigos'],['buscar','Buscar'],['avisos','Avisos'+(n?' <em>'+n+'</em>':'')],['sala','Sala']].map(([k,t])=>btn('tab',t,k===tab?'sel':'',k)).join('')+'</div>';
     if(rejoin)h+=btn('rejoin','Voltar à partida em andamento','main');
-    if(tab==='perfil')h+='<div class="row">'+pic(me.avatar)+'<div class="who"><b>'+esc(me.name)+'</b><small>nível '+(+me.level)+' · ID '+esc(me.id)+'</small></div>'+btn('copy','Copiar ID')+'</div>'+
+    if(tab==='perfil')h+='<div class="row">'+pic(me.avatar)+'<div class="who"><b>'+nameHTML(me)+'</b><small>nível '+(+me.level)+' · ID '+esc(me.id)+'</small></div>'+btn('copy','Copiar ID')+'</div>'+
       '<div class="grid">'+[['Partidas online',me.matches],['Vitórias',me.wins],['Eliminações',me.kills],['Mortes',me.deaths]].map(([a,b])=>'<div><b>'+(+b)+'</b><span>'+a+'</span></div>').join('')+'</div>'+
       field('p_name','Nome','text','maxlength="16" value="'+esc(me.name)+'"')+'<div class="line">'+btn('name','Salvar nome','main')+'<label class="file">Trocar foto<input id="p_pic" type="file" accept="image/*"></label>'+(me.avatar?btn('nopic','Foto padrão'):'')+'</div>'+btn('logout','Sair da conta');
     if(tab==='amigos'){
@@ -2698,7 +2744,7 @@ const NET=(()=>{
       const {error}=await(await client()).auth.resetPasswordForEmail(mail(),{redirectTo:back()});if(error)throw error;msg='Se a conta existir, o link chega no e-mail';
     },
     newpass:async()=>{const {error}=await(await client()).auth.updateUser({password:newPass()});if(error)throw error;await load();show('main');msg='Senha trocada'},
-    logout:async()=>{await saveCloud();if(room)await leaveRoom();await(await client()).auth.signOut();me=null;social={friends:[],requests:[],invites:[]};LS.set('sf_logged',null);badge();$('card_name').textContent=$('tag_name').textContent='Jogador';show('login')},
+    logout:async()=>{await saveCloud();if(room)await leaveRoom();await(await client()).auth.signOut();me=null;social={friends:[],requests:[],invites:[]};LS.set('sf_logged',null);badge();lobbyName(null);show('login')},
     copy:async()=>{try{await navigator.clipboard.writeText(me.id);msg='ID copiado'}catch(e){msg='Seu ID: '+me.id}},
     name:async()=>{me=await rpc('sf_set_name',{new_name:val('p_name')});$('p_name').value=me.name;await beat();msg='Nome salvo'},
     nopic:async()=>{me=await rpc('sf_set_avatar',{img:null});msg='Foto padrão'},
@@ -2769,10 +2815,20 @@ const NET=(()=>{
   function closeChannel(){if(ch&&sb)sb.removeChannel(ch);ch=null}
   const send=(event,payload)=>{if(ch)ch.send({type:'broadcast',event,payload})};
 
+  function hostTag(name){
+    const c=document.createElement('canvas');c.width=512;c.height=96;const g=c.getContext('2d');
+    g.font='italic 900 46px system-ui';g.textBaseline='middle';g.lineWidth=8;g.strokeStyle='#06101f';g.lineJoin='round';
+    const a=g.measureText(name).width,h=g.measureText('HOST').width,x=(512-a-h-18)/2;
+    g.strokeText(name,x,48);g.fillStyle='#3dff6a';g.fillText(name,x,48);
+    const gr=g.createLinearGradient(x+a+18,0,x+a+18+h,0);['#ff3b5c','#ffb000','#ffe600','#2ee6ff','#b35cff'].forEach((k,i)=>gr.addColorStop(i/4,k));
+    g.strokeText('HOST',x+a+18,48);g.fillStyle=gr;g.fillText('HOST',x+a+18,48);
+    const sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false}));
+    sp.position.set(0,2.5,0);sp.scale.set(3.2,.6,1);return sp;
+  }
   function spawn(){ // os outros jogadores usam o mesmo modelo dos adversários
     for(const b of br.bots)br.group.remove(b.g);br.bots=[];br.hot=br.map.places.find(p=>p.hot);
     for(const p of match.list){
-      const md=botModel(),chute=brChute();br.group.add(md.g);br.group.add(chute);md.g.visible=false;chute.visible=false;
+      const md=botModel(),chute=brChute();if(p.adm)md.g.add(hostTag(p.name));br.group.add(md.g);br.group.add(chute);md.g.visible=false;chute.visible=false;
       br.bots.push({net:p.id,name:p.name,g:md.g,r3:md.r,chute,x:0,y:-50,z:0,to:null,c:[0,-50,0],r:.62,hp:100,down:0,face:0,walk:0,shot:0,k:0,speed:0,flags:0,gun:''});
     }
   }
@@ -2836,7 +2892,7 @@ const NET=(()=>{
   function apply(s){
     if(!match||br.net!==match||match.over)return;
     const mine=s.players.find(p=>p.id===match.me);if(!mine)return;
-    br.sh=mine.sh;br.kills=mine.kills;if(mine.hp<br.hp)br.hurtT=.3;br.hp=mine.hp;
+    brSky(s.sky);br.sh=mine.sh;br.kills=mine.kills;if(mine.hp<br.hp)br.hurtT=.3;br.hp=mine.hp;
     for(const b of [...br.bots]){
       const p=s.players.find(p=>p.id===b.net);
       if(p&&p.alive){b.hp=p.hp;continue}
@@ -2846,6 +2902,18 @@ const NET=(()=>{
     if(!mine.alive){match.over=true;if(!br.over){br.hp=0;brEnd(false)}}
     else if(s.status==='ended'){match.over=true;if(!br.over)brEnd(s.winner===match.me)}
     if(match.over)saveCloud().catch(()=>{});
+  }
+
+  // ---------- painel do ADM (o servidor confere a conta) ----------
+  const online=()=>match&&br.net===match;
+  async function admSky(i){
+    if(!online())return brSky(i);
+    try{await rpc('sf_adm_sky',{color:i});brSky(i);syncT=0}catch(e){brFeed(friendly(e))}
+  }
+  async function admKill(){
+    if(br.over)return;
+    if(!online()){for(const b of [...br.bots])brKill(b,false);brFeed('ADM eliminou todo mundo');return}
+    try{await rpc('sf_adm_kill_all');syncT=0;brFeed('ADM eliminou todo mundo')}catch(e){brFeed(friendly(e))}
   }
 
   // ---------- relógios ----------
@@ -2900,7 +2968,8 @@ const NET=(()=>{
     client().then(async c=>{const {data}=await c.auth.getSession();if(data.session&&view!=='newpass')await load()}).catch(()=>{});
 
   return{
-    seeded,spawn,frame,zoneDt,hit,storm,heal,
+    seeded,spawn,frame,zoneDt,hit,storm,heal,admSky,admKill,
+    adm:()=>!!me?.adm,
     shot(){shots++},
     taken(l){if(match&&br.net===match&&!applying)send('take',{k:l.kind,x:l.x,z:l.z})},
     dropped(k,x,y,z){if(br.net===match)send('drop',{k,x,y,z})},
